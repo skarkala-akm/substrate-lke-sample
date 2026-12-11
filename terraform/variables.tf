@@ -23,7 +23,7 @@ variable "node_count" {
 variable "repo_url" {
   description = "The Git repository Argo CD installs Substrate from: this one, or your fork."
   type        = string
-  default     = "https://github.com/skarkala-akm/substrate-lke-spike"
+  default     = "https://github.com/skarkala-akm/substrate-lke-sample"
 }
 
 variable "repo_revision" {
