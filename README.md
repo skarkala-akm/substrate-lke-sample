@@ -55,8 +55,8 @@ bucket; the LKE control plane is free. Run `./teardown.sh` when you're done.
 
    If Terraform says it can't configure the Kubernetes or Helm provider, create the cluster first
    with `terraform apply -target=linode_lke_cluster.this`, then run `terraform apply` again.
-3. **Wait for Substrate.** Argo CD syncs in waves, taking about 15 minutes in all, then reports
-   `Synced Healthy`:
+3. **Wait for Substrate.** Argo CD syncs in waves, then reports `Synced Healthy`. That took 20–25
+   minutes in `sg-sin-2`, most of it pulling images from `ghcr.io` (see Notes):
 
    ```bash
    kubectl -n argocd get application substrate -w
@@ -106,6 +106,9 @@ bucket; the LKE control plane is free. Run `./teardown.sh` when you're done.
 - **`kubectl ate`** reaches the API by port-forward and acts as the shared `ate-client` identity,
   the bootstrap owner. Before any real use, give people their own identities
   ([authorization](https://github.com/agent-substrate/substrate/blob/v1.0.1/docs/guides/authorization.md)).
+- **Image pulls are the slow part.** From `sg-sin-2`, one of Substrate's images took 8 minutes to
+  pull from `ghcr.io`. To install faster, copy the images to a registry near the cluster, keeping
+  their digests, and set `R=` in `substrate/render.sh` to it.
 - **Telemetry:** components try to export OpenTelemetry to GKE's collector and log warnings. Point
   `upstream/ate-otel-config.yaml` at your own collector.
 - **The control plane's API is open to the internet,** behind its token. For anything beyond a
