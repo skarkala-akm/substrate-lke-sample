@@ -32,12 +32,12 @@ flowchart LR
 
 - An Akamai Cloud account and a personal access token with Kubernetes, Object Storage and Linodes
   read/write (`export LINODE_TOKEN=...`).
-- Terraform ≥ 1.9, `kubectl`, `jq`, and
+- Terraform ≥ 1.9, `kubectl`, `jq`, [`uv`](https://docs.astral.sh/uv/) (for the teardown), and
   [`kubectl-ate` v1.0.1](https://github.com/agent-substrate/substrate/releases/tag/v1.0.1) on your `PATH`.
 - A fork of this repository if you change anything: Argo CD installs from `repo_url`.
 
 **Cost:** three `g6-standard-4` nodes (about $0.22 an hour), a 10 GB volume and an Object Storage
-bucket; the LKE control plane is free. Run `terraform destroy` when you're done.
+bucket; the LKE control plane is free. Run `./teardown.sh` when you're done.
 
 ## Run it
 
@@ -73,8 +73,9 @@ bucket; the LKE control plane is free. Run `terraform destroy` when you're done.
    You'll see the actor wake from its snapshot (a cold call took 0.7–2.6 s in testing, a warm one
    under 0.1 s, plus the actor's own calls out). `api.github.com`
    and `pypi.org` answer, and `example.com` doesn't resolve, because the policy doesn't allow it.
-5. **Tear down:** `terraform destroy`. The database volume uses a class that is deleted with its
-   claim, so nothing stays behind.
+5. **Tear down:** `./teardown.sh`. Deleting an LKE cluster leaves its volumes behind, and a bucket
+   must be empty to delete. So the script first deletes the database's claim (its volume goes with
+   it) and the snapshots, then runs `terraform destroy`.
 
 ## What's in it
 

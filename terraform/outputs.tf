@@ -10,3 +10,12 @@ output "settings" {
     s3Region       = split(".", linode_object_storage_bucket.snapshots.s3_endpoint)[0]
   }
 }
+
+# For ../teardown.sh, which empties the bucket before terraform destroy.
+output "snapshot_key" {
+  value = {
+    access_key = linode_object_storage_key.snapshots.access_key
+    secret_key = linode_object_storage_key.snapshots.secret_key
+  }
+  sensitive = true
+}
