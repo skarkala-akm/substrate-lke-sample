@@ -6,7 +6,7 @@ cd "$(dirname "$0")/terraform"
 export KUBECONFIG=$PWD/kubeconfig
 
 # Argo CD would put things back: remove its Application first (Substrate's resources stay).
-kubectl -n argocd delete application substrate --ignore-not-found
+helm -n argocd uninstall substrate-app --ignore-not-found --wait
 # The database's claim; its storage class deletes the volume with it.
 kubectl -n ate-system delete statefulset postgres --ignore-not-found --wait
 kubectl -n ate-system delete pvc --all --wait

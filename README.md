@@ -32,7 +32,7 @@ flowchart LR
 
 - An Akamai Cloud account and a personal access token with Kubernetes, Object Storage and Linodes
   read/write (`export LINODE_TOKEN=...`).
-- Terraform ≥ 1.9, `kubectl`, `jq`, [`uv`](https://docs.astral.sh/uv/) (for the teardown), and
+- Terraform ≥ 1.9, `kubectl`, `helm`, `jq`, [`uv`](https://docs.astral.sh/uv/) (for the teardown), and
   [`kubectl-ate` v1.0.1](https://github.com/agent-substrate/substrate/releases/tag/v1.0.1) on your `PATH`.
 - A fork of this repository if you change anything: Argo CD installs from `repo_url`.
 
@@ -81,7 +81,7 @@ bucket; the LKE control plane is free. Run `./teardown.sh` when you're done.
 
 | Path | What |
 |---|---|
-| `terraform/` | The cluster, the bucket and its key (as the Secret `ate-system/ate-objectstore-s3`), and Argo CD with the `substrate` Application |
+| `terraform/` | The cluster, the bucket and its key (as the Secret `ate-system/ate-objectstore-s3`), Argo CD, and the `substrate` Application (chart `argocd-apps`) |
 | `substrate/upstream/` | Substrate v1.0.1's install manifests, vendored by `render.sh` with images pinned by digest |
 | `substrate/bootstrap/` | Two Argo CD sync hooks for what `ate-setup` does imperatively: the CA and JWT pools (created only if missing), and the database's schema and users |
 | `substrate/config.yaml` | The settings `ate-setup` would write, and a gVisor `WorkerPool` |

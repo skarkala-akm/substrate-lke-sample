@@ -72,7 +72,8 @@ resource "kubernetes_secret_v1" "s3" {
   }
 }
 
-# Argo CD, with one Application: ../substrate from repo_url. From here on Argo CD applies Substrate.
+# Argo CD; then, once its CRDs exist, one Application: ../substrate from repo_url. From here on
+# Argo CD applies Substrate.
 resource "helm_release" "argocd" {
   name             = "argocd"
   repository       = "https://argoproj.github.io/argo-helm"
@@ -85,11 +86,20 @@ resource "helm_release" "argocd" {
   values = [yamlencode({
     dex           = { enabled = false }
     notifications = { enabled = false }
-    extraObjects = [{
-      apiVersion = "argoproj.io/v1alpha1"
-      kind       = "Application"
-      metadata   = { name = "substrate", namespace = "argocd" }
-      spec = {
+  })]
+  depends_on = [kubernetes_secret_v1.s3]
+}
+
+resource "helm_release" "substrate_app" {
+  name       = "substrate-app"
+  repository = "https://argoproj.github.io/argo-helm"
+  chart      = "argocd-apps"
+  version    = "2.0.10"
+  namespace  = "argocd"
+  values = [yamlencode({
+    applications = {
+      substrate = {
+        namespace   = "argocd"
         project     = "default"
         source      = { repoURL = var.repo_url, targetRevision = var.repo_revision, path = "substrate" }
         destination = { server = "https://kubernetes.default.svc" }
@@ -99,7 +109,7 @@ resource "helm_release" "argocd" {
           retry       = { limit = 10, backoff = { duration = "20s", factor = 2, maxDuration = "5m" } }
         }
       }
-    }]
+    }
   })]
-  depends_on = [kubernetes_secret_v1.s3]
+  depends_on = [helm_release.argocd]
 }
