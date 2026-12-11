@@ -70,7 +70,8 @@ bucket; the LKE control plane is free. Run `terraform destroy` when you're done.
    examples/probe/run.sh
    ```
 
-   You'll see the actor wake from its snapshot (about 2.5 s cold, under 1 s warm). `api.github.com`
+   You'll see the actor wake from its snapshot (a cold call took 0.7–2.6 s in testing, a warm one
+   under 0.1 s, plus the actor's own calls out). `api.github.com`
    and `pypi.org` answer, and `example.com` doesn't resolve, because the policy doesn't allow it.
 5. **Tear down:** `terraform destroy`. The database volume uses a class that is deleted with its
    claim, so nothing stays behind.

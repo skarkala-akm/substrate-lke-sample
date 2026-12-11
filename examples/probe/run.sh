@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 kubectl ate get atespace demo >/dev/null 2>&1 || kubectl ate create atespace demo
 kubectl ate get actor-template probe -a demo >/dev/null 2>&1 || kubectl ate create actor-template -f template.yaml
 echo "waiting for the golden snapshot"
-until [ -n "$(kubectl ate get actor-template probe -a demo -o json | jq -r '.goldenSnapshotStatus.goldenTag // empty')" ]; do sleep 5; done
+until [ -n "$(kubectl ate get actor-template probe -a demo -o json | jq -r '.status.goldenSnapshotStatus.goldenTag.name // empty')" ]; do sleep 5; done
 kubectl ate get actor probe-1 -a demo >/dev/null 2>&1 || {
   kubectl ate create actor probe-1 --template probe -a demo
   kubectl ate create egress-policy probe-1 -a demo -f egress.yaml

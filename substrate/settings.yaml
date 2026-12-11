@@ -7,6 +7,6 @@ metadata:
   name: sample-settings
   namespace: ate-system
 data:
-  snapshotBucket: skarkala-spike4-substrate-snapshots
+  snapshotBucket: substrate-sample-snapshots
   s3Endpoint: https://sg-sin-1.linodeobjects.com
   s3Region: sg-sin-1
