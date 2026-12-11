@@ -1,0 +1,68 @@
+# The settings cmd/ate-setup writes for ate-api-server (steps/apienv.go, steps/create.go). No
+# passwords: postgres admits its two users by pod certificate.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ate-api-server-envvars
+  namespace: ate-system
+data:
+  ATE_API_POSTGRES_READ_WRITE_ROLE: substrate_readwrite
+  ATE_API_POSTGRES_OWNER_ROLE: substrate_owner
+  ATE_API_ACTOR_JWT_ISSUER: https://idp.ate-system.svc
+  ATE_API_SNAPSHOT_TRANSFER_SERVICE_ACCOUNT: ""
+  ATE_API_SNAPSHOT_LOCATION: s3://skarkala-spike4-substrate-snapshots/ate
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ate-api-server-secret-envvars
+  namespace: ate-system
+stringData:
+  ATE_API_POSTGRES_SCHEMA: substrate
+  ATE_API_POSTGRES_READ_WRITE_CONNECTION_STRING: postgresql://substrate_readwrite_user@postgres.ate-system.svc:5432/atepg?sslmode=verify-full&sslrootcert=/run/servicedns.podcert.ate.dev/trust-bundle.pem&sslcert=/run/postgres.podcert.ate.dev/substrate_readwrite_user.pem&sslkey=/run/postgres.podcert.ate.dev/substrate_readwrite_user.pem
+  ATE_API_POSTGRES_OWNER_CONNECTION_STRING: postgresql://substrate_owner_user@postgres.ate-system.svc:5432/atepg?sslmode=verify-full&sslrootcert=/run/servicedns.podcert.ate.dev/trust-bundle.pem&sslcert=/run/postgres.podcert.ate.dev/substrate_owner_user.pem&sslkey=/run/postgres.podcert.ate.dev/substrate_owner_user.pem
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ate-api-config
+  namespace: ate-system
+data:
+  apiconfig.textproto: |
+    logging: {
+      level: "info"
+    }
+---
+# Kubernetes service-account tokens, as the cluster issues them (LKE: kubernetes.default.svc.cluster.local).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ate-api-authentication
+  namespace: ate-system
+data:
+  authentication.yaml: |
+    jwtProviders:
+    - name: kubernetes
+      issuer: https://kubernetes.default.svc.cluster.local
+      audiences:
+      - api.ate-system.svc
+      certificateAuthorityFile: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+      discoveryTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+---
+# One pool of gVisor workers for the spike's actors.
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: spike
+  namespace: ate-system
+  labels:
+    workload: spike
+spec:
+  replicas: 2
+  workerImage: ghcr.io/agent-substrate/substrate/ateworker-gvisor:v1.0.1@sha256:fd0c6a46d6c69d485856171e632906e774594bea9d00011a4d7038be3e084a2a
+  sandboxClasses:
+  - name: gvisor
+  template:
+    resources:
+      limits: {cpu: "1", memory: 1Gi}
+      requests: {cpu: 250m, memory: 1Gi}

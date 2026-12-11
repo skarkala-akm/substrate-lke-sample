@@ -1,0 +1,148 @@
+# Substrate v1.0.1 on LKE, gVisor only, applied by Argo CD (spike 4). upstream/ is vendored by
+# render.sh; the patches below are what cmd/ate-setup would change for this cluster.
+# Sync waves: -5 namespaces, CRDs, policies; -4 the CA hook; -3 podcertificate-controller;
+# -2 postgres and settings; -1 the database hook; 0 Substrate itself.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+- upstream/ate.dev_csidriverconfigs.yaml
+- upstream/ate.dev_sandboxconfigs.yaml
+- upstream/ate.dev_workerpools.yaml
+- upstream/role.yaml
+- upstream/sandboxconfig-validation.yaml
+- upstream/sandboxconfig-gvisor.yaml
+- upstream/pod-certificate-controller.yaml
+- upstream/ate-otel-config.yaml
+- upstream/postgres.yaml
+- upstream/ate-api-server.yaml
+- upstream/ate-idp-server.yaml
+- upstream/ate-controller.yaml
+- upstream/atelet.yaml
+- upstream/atenet-router.yaml
+- upstream/ate-system-networkpolicies.yaml
+- upstream/atenet-egress.yaml
+- bootstrap/jobs.yaml
+- config.yaml
+- client.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+- name: ate-bootstrap-scripts
+  namespace: ate-system
+  files: [bootstrap/ca.sh, bootstrap/psql.sh]
+- name: ate-postgres-setup-sql
+  namespace: ate-system
+  files: [upstream/setup.sql]
+
+patches:
+# --- sync waves (later patches win: the bootstrap RBAC stays at -5)
+- target: {namespace: podcertificate-controller-system}
+  patch: &w3 |-
+    apiVersion: v1
+    kind: Any
+    metadata:
+      name: any
+      annotations: {argocd.argoproj.io/sync-wave: "-3"}
+- {target: {name: podcert-ate-dev-signer}, patch: *w3}
+- target: {kind: Namespace}
+  patch: &w5 |-
+    apiVersion: v1
+    kind: Any
+    metadata:
+      name: any
+      annotations: {argocd.argoproj.io/sync-wave: "-5"}
+- {target: {kind: CustomResourceDefinition}, patch: *w5}
+- {target: {kind: ValidatingAdmissionPolicy}, patch: *w5}
+- {target: {kind: ValidatingAdmissionPolicyBinding}, patch: *w5}
+- {target: {name: ate-bootstrap.*}, patch: *w5}
+- target: {name: postgres.*}
+  patch: &w2 |-
+    apiVersion: v1
+    kind: Any
+    metadata:
+      name: any
+      annotations: {argocd.argoproj.io/sync-wave: "-2"}
+- {target: {kind: ConfigMap, name: ate-otel-config}, patch: *w2}
+- {target: {kind: ConfigMap, name: ate-api-.*}, patch: *w2}
+- {target: {kind: Secret, name: ate-api-.*}, patch: *w2}
+- {target: {kind: ConfigMap, name: ate-postgres-setup-sql}, patch: *w2}
+
+# --- postgres: a small volume that goes with the cluster (the default class retains), small requests
+- target: {kind: StatefulSet, name: postgres}
+  patch: |-
+    - op: replace
+      path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+      value: 10Gi
+    - op: add
+      path: /spec/volumeClaimTemplates/0/spec/storageClassName
+      value: linode-block-storage
+    - op: replace
+      path: /spec/template/spec/containers/0/resources
+      value: {requests: {cpu: 250m, memory: 512Mi}, limits: {cpu: "2", memory: 2Gi}}
+
+# --- the flags cmd/ate-setup appends
+- target: {kind: Deployment, name: ate-idp-server}
+  patch: |-
+    - op: add
+      path: /spec/template/spec/containers/0/args/-
+      value: --issuer=https://idp.ate-system.svc
+- target: {kind: Deployment, name: atenet-router}
+  patch: |-
+    - op: add
+      path: /spec/template/spec/containers/0/args/-
+      value: --ingress-allowed-spiffe-ids=spiffe://cluster.local/ns/spike-client/sa/router-client
+- target: {kind: Deployment, name: ate-api-server}
+  patch: |-
+    - op: add
+      path: /spec/template/spec/containers/0/args/-
+      value: --authz-bootstrap-owners=system:serviceaccount:ate-system:ate-client
+
+# --- atelet: no GKE image credential provider; actor images are public
+- target: {kind: DaemonSet, name: atelet}
+  patch: |-
+    - op: remove
+      path: /spec/template/spec/containers/0/args/0
+    - op: remove
+      path: /spec/template/spec/containers/0/args/0
+- patch: |-
+    apiVersion: apps/v1
+    kind: DaemonSet
+    metadata: {name: atelet, namespace: ate-system}
+    spec:
+      template:
+        spec:
+          containers:
+          - name: atelet
+            volumeMounts:
+            - {mountPath: /run/image-credential-provider/bin, $patch: delete}
+            - {mountPath: /run/image-credential-provider/config.yaml, $patch: delete}
+          volumes:
+          - {name: image-credential-provider-bin, $patch: delete}
+          - {name: image-credential-provider-config, $patch: delete}
+          initContainers:
+          - name: objectstore-plugin
+            env: &s3
+            - {name: ATE_STORAGE_BACKEND, value: s3}
+            - {name: AWS_REGION, value: sg-sin-1}
+            - {name: AWS_ENDPOINT_URL, value: "https://sg-sin-1.linodeobjects.com"}
+            - {name: AWS_S3_USE_PATH_STYLE, value: "true"}
+            - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: ate-objectstore-s3, key: AWS_ACCESS_KEY_ID}}}
+            - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ate-objectstore-s3, key: AWS_SECRET_ACCESS_KEY}}}
+- patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: ate-api-server, namespace: ate-system}
+    spec:
+      template:
+        spec:
+          initContainers:
+          - name: objectstore-plugin
+            env:
+            - {name: ATE_STORAGE_BACKEND, value: s3}
+            - {name: AWS_REGION, value: sg-sin-1}
+            - {name: AWS_ENDPOINT_URL, value: "https://sg-sin-1.linodeobjects.com"}
+            - {name: AWS_S3_USE_PATH_STYLE, value: "true"}
+            - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: ate-objectstore-s3, key: AWS_ACCESS_KEY_ID}}}
+            - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ate-objectstore-s3, key: AWS_SECRET_ACCESS_KEY}}}

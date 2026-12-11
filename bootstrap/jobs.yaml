@@ -1,0 +1,102 @@
+# The two things cmd/ate-setup does imperatively, as Argo CD sync hooks: the CA pools (wave -4,
+# before podcertificate-controller) and the database setup (wave -1, after postgres is ready).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ate-bootstrap
+  namespace: ate-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ate-bootstrap-secrets
+  namespace: ate-system
+rules:
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [get, create]
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list, watch]
+- apiGroups: [""]
+  resources: [pods/exec]
+  resourceNames: [postgres-0]
+  verbs: [create, get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ate-bootstrap
+  namespace: ate-system
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: ate-bootstrap-secrets}
+subjects: [{kind: ServiceAccount, name: ate-bootstrap, namespace: ate-system}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ate-bootstrap-secrets
+  namespace: podcertificate-controller-system
+rules:
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ate-bootstrap
+  namespace: podcertificate-controller-system
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: ate-bootstrap-secrets}
+subjects: [{kind: ServiceAccount, name: ate-bootstrap, namespace: ate-system}]
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ate-ca-bootstrap
+  namespace: ate-system
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-4"
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      serviceAccountName: ate-bootstrap
+      restartPolicy: Never
+      containers:
+      - name: ca
+        image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+        command: [sh, /scripts/ca.sh]
+        volumeMounts: [{name: scripts, mountPath: /scripts}]
+      volumes:
+      - name: scripts
+        configMap: {name: ate-bootstrap-scripts}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ate-postgres-setup
+  namespace: ate-system
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  backoffLimit: 4
+  template:
+    spec:
+      serviceAccountName: ate-bootstrap
+      restartPolicy: Never
+      containers:
+      - name: psql
+        image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+        command: [sh, /scripts/psql.sh]
+        volumeMounts:
+        - {name: scripts, mountPath: /scripts}
+        - {name: sql, mountPath: /sql}
+      volumes:
+      - name: scripts
+        configMap: {name: ate-bootstrap-scripts}
+      - name: sql
+        configMap: {name: ate-postgres-setup-sql}

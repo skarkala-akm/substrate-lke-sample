@@ -1,0 +1,53 @@
+# A stand-in for AskSachi's hub or an agent frontend: reaches actors through atenet-router with a
+# pod certificate whose SPIFFE ID (spiffe://cluster.local/ns/spike-client/sa/router-client) is on
+# the router's ingress list.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: spike-client
+  labels:
+    ate.dev/api-access: "true"
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: router-client
+  namespace: spike-client
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: router-client
+  namespace: spike-client
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: router-client}
+  template:
+    metadata:
+      labels: {app: router-client}
+    spec:
+      serviceAccountName: router-client
+      containers:
+      - name: curl
+        image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+        command: [sleep, infinity]
+        volumeMounts:
+        - {name: ate, mountPath: /var/run/ate, readOnly: true}
+      volumes:
+      - name: ate
+        projected:
+          sources:
+          - clusterTrustBundle:
+              signerName: servicedns.podcert.ate.dev/identity
+              labelSelector:
+                matchLabels:
+                  podcert.ate.dev/canarying: live
+              path: ca.crt
+          - podCertificate:
+              signerName: podidentity.podcert.ate.dev/identity
+              keyType: ECDSAP256
+              credentialBundlePath: credential-bundle.pem
+          - serviceAccountToken:
+              audience: api.ate-system.svc
+              path: token
