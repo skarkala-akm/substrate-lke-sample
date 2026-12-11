@@ -1,10 +1,10 @@
-# A stand-in for AskSachi's hub or an agent frontend: reaches actors through atenet-router with a
-# pod certificate whose SPIFFE ID (spiffe://cluster.local/ns/spike-client/sa/router-client) is on
+# A client that reaches actors (as a chat front end or an agent gateway would) through atenet-router with a
+# pod certificate whose SPIFFE ID (spiffe://cluster.local/ns/sample-client/sa/router-client) is on
 # the router's ingress list.
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: spike-client
+  name: sample-client
   labels:
     ate.dev/api-access: "true"
 ---
@@ -12,13 +12,13 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: router-client
-  namespace: spike-client
+  namespace: sample-client
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: router-client
-  namespace: spike-client
+  namespace: sample-client
 spec:
   replicas: 1
   selector:

@@ -1,5 +1,6 @@
-# Substrate v1.0.1 on LKE, gVisor only, applied by Argo CD (spike 4). upstream/ is vendored by
-# render.sh; the patches below are what cmd/ate-setup would change for this cluster.
+# Substrate v1.0.1 on LKE, gVisor only, applied by Argo CD. upstream/ is vendored by render.sh;
+# the patches below are what cmd/ate-setup would change for this cluster. Your values are in
+# settings.yaml.
 # Sync waves: -5 namespaces, CRDs, policies; -4 the CA hook; -3 podcertificate-controller;
 # -2 postgres and settings; -1 the database hook; 0 Substrate itself.
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -25,6 +26,7 @@ resources:
 - bootstrap/jobs.yaml
 - config.yaml
 - client.yaml
+- settings.yaml
 
 generatorOptions:
   disableNameSuffixHash: true
@@ -68,6 +70,7 @@ patches:
 - {target: {kind: ConfigMap, name: ate-api-.*}, patch: *w2}
 - {target: {kind: Secret, name: ate-api-.*}, patch: *w2}
 - {target: {kind: ConfigMap, name: ate-postgres-setup-sql}, patch: *w2}
+- {target: {kind: ConfigMap, name: sample-settings}, patch: *w2}
 
 # --- postgres: a small volume that goes with the cluster (the default class retains), small requests
 - target: {kind: StatefulSet, name: postgres}
@@ -82,7 +85,8 @@ patches:
       path: /spec/template/spec/containers/0/resources
       value: {requests: {cpu: 250m, memory: 512Mi}, limits: {cpu: "2", memory: 2Gi}}
 
-# --- the flags cmd/ate-setup appends
+# --- the flags cmd/ate-setup appends. Add your own clients' SPIFFE IDs to the router's list
+# (spiffe://cluster.local/ns/<namespace>/sa/<service account>, comma-separated).
 - target: {kind: Deployment, name: ate-idp-server}
   patch: |-
     - op: add
@@ -92,7 +96,7 @@ patches:
   patch: |-
     - op: add
       path: /spec/template/spec/containers/0/args/-
-      value: --ingress-allowed-spiffe-ids=spiffe://cluster.local/ns/spike-client/sa/router-client
+      value: --ingress-allowed-spiffe-ids=spiffe://cluster.local/ns/sample-client/sa/router-client
 - target: {kind: Deployment, name: ate-api-server}
   patch: |-
     - op: add
@@ -125,8 +129,8 @@ patches:
           - name: objectstore-plugin
             env: &s3
             - {name: ATE_STORAGE_BACKEND, value: s3}
-            - {name: AWS_REGION, value: sg-sin-1}
-            - {name: AWS_ENDPOINT_URL, value: "https://sg-sin-1.linodeobjects.com"}
+            - {name: AWS_REGION, value: from-settings}
+            - {name: AWS_ENDPOINT_URL, value: from-settings}
             - {name: AWS_S3_USE_PATH_STYLE, value: "true"}
             - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: ate-objectstore-s3, key: AWS_ACCESS_KEY_ID}}}
             - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ate-objectstore-s3, key: AWS_SECRET_ACCESS_KEY}}}
@@ -141,8 +145,28 @@ patches:
           - name: objectstore-plugin
             env:
             - {name: ATE_STORAGE_BACKEND, value: s3}
-            - {name: AWS_REGION, value: sg-sin-1}
-            - {name: AWS_ENDPOINT_URL, value: "https://sg-sin-1.linodeobjects.com"}
+            - {name: AWS_REGION, value: from-settings}
+            - {name: AWS_ENDPOINT_URL, value: from-settings}
             - {name: AWS_S3_USE_PATH_STYLE, value: "true"}
             - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: ate-objectstore-s3, key: AWS_ACCESS_KEY_ID}}}
             - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ate-objectstore-s3, key: AWS_SECRET_ACCESS_KEY}}}
+
+# --- settings.yaml into the manifests
+replacements:
+- source: {kind: ConfigMap, name: sample-settings, fieldPath: data.snapshotBucket}
+  targets:
+  - select: {kind: ConfigMap, name: ate-api-server-envvars}
+    fieldPaths: [data.ATE_API_SNAPSHOT_LOCATION]
+    options: {delimiter: /, index: 2}
+- source: {kind: ConfigMap, name: sample-settings, fieldPath: data.s3Endpoint}
+  targets:
+  - select: {kind: DaemonSet, name: atelet}
+    fieldPaths: ["spec.template.spec.initContainers.[name=objectstore-plugin].env.[name=AWS_ENDPOINT_URL].value"]
+  - select: {kind: Deployment, name: ate-api-server}
+    fieldPaths: ["spec.template.spec.initContainers.[name=objectstore-plugin].env.[name=AWS_ENDPOINT_URL].value"]
+- source: {kind: ConfigMap, name: sample-settings, fieldPath: data.s3Region}
+  targets:
+  - select: {kind: DaemonSet, name: atelet}
+    fieldPaths: ["spec.template.spec.initContainers.[name=objectstore-plugin].env.[name=AWS_REGION].value"]
+  - select: {kind: Deployment, name: ate-api-server}
+    fieldPaths: ["spec.template.spec.initContainers.[name=objectstore-plugin].env.[name=AWS_REGION].value"]

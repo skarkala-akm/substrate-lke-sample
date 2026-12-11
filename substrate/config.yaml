@@ -10,7 +10,7 @@ data:
   ATE_API_POSTGRES_OWNER_ROLE: substrate_owner
   ATE_API_ACTOR_JWT_ISSUER: https://idp.ate-system.svc
   ATE_API_SNAPSHOT_TRANSFER_SERVICE_ACCOUNT: ""
-  ATE_API_SNAPSHOT_LOCATION: s3://skarkala-spike4-substrate-snapshots/ate
+  ATE_API_SNAPSHOT_LOCATION: s3://from-settings/ate
 ---
 apiVersion: v1
 kind: Secret
@@ -49,14 +49,14 @@ data:
       certificateAuthorityFile: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
       discoveryTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
 ---
-# One pool of gVisor workers for the spike's actors.
+# One pool of gVisor workers for the actors (WorkerPool 'sample', label workload=sample).
 apiVersion: ate.dev/v1
 kind: WorkerPool
 metadata:
-  name: spike
+  name: sample
   namespace: ate-system
   labels:
-    workload: spike
+    workload: sample
 spec:
   replicas: 2
   workerImage: ghcr.io/agent-substrate/substrate/ateworker-gvisor:v1.0.1@sha256:fd0c6a46d6c69d485856171e632906e774594bea9d00011a4d7038be3e084a2a

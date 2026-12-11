@@ -1,0 +1,5 @@
+# TLS to these names is relayed unopened; every other name fails to resolve inside the actor.
+rules:
+- tls_passthrough:
+    hostnames: [api.github.com, pypi.org]
+    ports: {numbers: [443]}

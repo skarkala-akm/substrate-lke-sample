@@ -1,0 +1,12 @@
+# Your settings: the bucket for actor snapshots and its S3 endpoint (terraform output). The rest of
+# this folder is Substrate v1.0.1 with the changes LKE needs; kustomization.yaml copies these values
+# into it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sample-settings
+  namespace: ate-system
+data:
+  snapshotBucket: skarkala-spike4-substrate-snapshots
+  s3Endpoint: https://sg-sin-1.linodeobjects.com
+  s3Region: sg-sin-1

@@ -1,0 +1,38 @@
+# An actor that answers on port 80 (the router's default) and, on GET /, tries three hosts: two its
+# egress policy allows and one it doesn't.
+metadata:
+  atespace: demo
+  name: probe
+workerSelector:
+  matchLabels:
+    workload: sample
+containers:
+- name: probe
+  image: python:3.15.1-alpine@sha256:54448f67d7c31c39e5cdd3ea2d6382395ce142806c284425f8e897d78a0465b3
+  command:
+  - python3
+  - -c
+  - |
+    import http.server, json, urllib.request, urllib.error
+    TARGETS = ["https://api.github.com/", "https://pypi.org/simple/", "https://example.com/"]
+    def probe(url):
+        try:
+            with urllib.request.urlopen(url, timeout=10) as r: return r.status
+        except urllib.error.HTTPError as e: return e.code
+        except Exception as e: return f"{type(e).__name__}: {e}"[:160]
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = b"ok" if self.path == "/readyz" else json.dumps({u: probe(u) for u in TARGETS}).encode()
+            self.send_response(200); self.send_header("content-length", str(len(body))); self.end_headers()
+            self.wfile.write(body)
+    http.server.ThreadingHTTPServer(("0.0.0.0", 80), H).serve_forever()
+  wakeupProbe:
+    httpGet:
+      path: /readyz
+      port: 80
+resources:
+  limits:
+    cpuMillicores: 500
+    memoryBytes: 268435456
+snapshotConfig:
+  preferredFidelity: SNAPSHOT_FIDELITY_MEMORY
